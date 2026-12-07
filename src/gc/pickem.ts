@@ -5,6 +5,7 @@ import {
   CMsgGCCStrike15_v2_PredictionsSchema,
 } from "../gen/csgo/cstrike15_gcmessages_pb.js";
 import type { GCClient } from "./client.js";
+import { awaitReply as request } from "./request.js";
 
 const MATCH_LIST = 9139;
 const REQUEST_TOURNAMENT_GAMES = 9146;
@@ -19,21 +20,6 @@ export interface PickBracket { activeSectionId: number; groups: PickGroup[]; tea
 export interface TeamPick { groupId: number; index: number; teamId: number }
 /** `stickerId` is the team's first sticker of the event (no player), which CS2 names the pick by. */
 export interface TeamPickUpload extends TeamPick { sectionId: number; stickerId: number }
-
-function request<T>(gc: GCClient, replyType: number, timeoutMs: number, what: string, match: (body: Uint8Array) => T | undefined, send: () => void): Promise<T> {
-  return new Promise<T>((resolve, reject) => {
-    const timer = setTimeout(() => { off(); reject(new Error(`timeout waiting for ${what}`)); }, timeoutMs);
-    const off = gc.onGcMessage((type, body) => {
-      if (type !== replyType) return;
-      const r = match(body);
-      if (r === undefined) return;
-      clearTimeout(timer);
-      off();
-      resolve(r);
-    });
-    send();
-  });
-}
 
 const picksOf = (body: Uint8Array, eventId: number): TeamPick[] | undefined => {
   const m = fromBinary(CMsgGCCStrike15_v2_PredictionsSchema, body);
@@ -59,7 +45,7 @@ export function readBracket(gc: GCClient, eventId: number, timeoutMs: number): P
 /** Reads the account's saved picks for a Major (9160 → 9160). */
 export function readPicks(gc: GCClient, eventId: number, timeoutMs: number): Promise<TeamPick[]> {
   return request(gc, REQUEST_PREDICTIONS, timeoutMs, "the saved picks", (body) => picksOf(body, eventId),
-    () => gc.sendRaw(REQUEST_PREDICTIONS, toBinary(CMsgGCCStrike15_v2_PredictionsSchema, create(CMsgGCCStrike15_v2_PredictionsSchema, { eventId })), { proto: true }));
+    () => gc.sendRaw(REQUEST_PREDICTIONS, toBinary(CMsgGCCStrike15_v2_PredictionsSchema, create(CMsgGCCStrike15_v2_PredictionsSchema, { eventId })), { proto: true }), true);
 }
 
 /**
@@ -67,6 +53,9 @@ export function readPicks(gc: GCClient, eventId: number, timeoutMs: number): Pro
  * The item id is the faux id of the team's first sticker, as client.dll's GetFakeItemIDToRepresentTeamID builds it; Steam keeps none (live 2026-11-18).
  */
 export function savePicks(gc: GCClient, eventId: number, picks: TeamPickUpload[], timeoutMs: number): Promise<TeamPick[]> {
+  if (picks.length === 0) return Promise.reject(new Error("no picks to save"));
+  const blank = picks.find((p) => !(p.teamId > 0) || !(p.stickerId > 0));
+  if (blank) return Promise.reject(new Error(`pick ${blank.groupId}/${blank.index} has no team or sticker: a Pick'Em pick can be replaced, never cleared`));
   const msg = create(CMsgGCCStrike15_v2_PredictionsSchema, {
     eventId,
     groupMatchTeamPicks: picks.map((p) => ({ sectionid: p.sectionId, groupid: p.groupId, index: p.index, teamid: p.teamId, itemid: 0xF000000000000000n | (BigInt(p.stickerId) << 16n) | STICKER_DEF })),

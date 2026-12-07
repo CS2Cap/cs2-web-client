@@ -50,6 +50,8 @@ export type MutationIntent =
   | { kind: "redeemArmory"; itemId: string; campaignId: number; redeemId: number; stars: number; starsBefore: number | null }
   // A Major shop checkout. `itemId` names no item ("major"); `campaignId` is the Major's `credits_id`, `offerIds` the cart's faux ids (one per copy), `tokens` its total.
   | { kind: "buyWithTokens"; itemId: string; campaignId: number; offerIds: string[]; tokens: number; tokensBefore: number | null }
+  // Convert to Souvenir: `itemId` is the weapon, `playerId` the autograph (null: Steam picks).
+  | { kind: "craftSouvenir"; itemId: string; campaignId: number; matchId: string; playerId: number | null; tokens: number; tokensBefore: number | null; was?: SkinPrint }
   | { kind: "craft"; itemId: string; itemIds: string[]; recipe: number }
   // `itemId` is the slab: an empty Sticker Slab to seal `stickerItemId` in, or a filled one to crack open.
   | { kind: "slabSticker"; itemId: string; stickerItemId: string }

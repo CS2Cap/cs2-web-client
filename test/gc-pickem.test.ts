@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { create, fromBinary, toBinary } from "@bufbuild/protobuf";
 import { GCClient } from "../src/gc/client.js";
 import { wrapClientToGC, parseClientFromGC } from "../src/gc/envelope.js";
@@ -72,9 +72,69 @@ describe("readPicks", () => {
     feed(9160, predictions(27, [[281, 0, 153], [281, 1, 1]]));
     expect(await p).toEqual([{ groupId: 281, index: 0, teamId: 153 }, { groupId: 281, index: 1, teamId: 1 }]);
   });
+
+  describe("when Steam leaves a request unanswered (live 2026-12-07)", () => {
+    beforeEach(() => { vi.useFakeTimers(); });
+    afterEach(() => { vi.useRealTimers(); });
+
+    it("asks once more halfway through the timeout and takes the answer", async () => {
+      const { gc, feed, sent } = offlineGc();
+      const p = readPicks(gc, 27, 2000);
+      vi.advanceTimersByTime(999);
+      expect(sent.length).toBe(1);
+      vi.advanceTimersByTime(1);
+      expect(sent.map((m) => m.type)).toEqual([9160, 9160]);
+      feed(9160, predictions(27, [[290, 0, 89]]));
+      expect(await p).toEqual([{ groupId: 290, index: 0, teamId: 89 }]);
+      vi.advanceTimersByTime(5000);
+      expect(sent.length).toBe(2);
+    });
+
+    it("times out after the one retry", async () => {
+      const { gc, sent } = offlineGc();
+      const p = readPicks(gc, 27, 2000);
+      const failed = expect(p).rejects.toThrow("timeout waiting for the saved picks");
+      vi.advanceTimersByTime(2000);
+      await failed;
+      expect(sent.length).toBe(2);
+    });
+
+    it("does not ask again once answered", async () => {
+      const { gc, feed, sent } = offlineGc();
+      const p = readPicks(gc, 27, 2000);
+      feed(9160, predictions(27, []));
+      expect(await p).toEqual([]);
+      vi.advanceTimersByTime(5000);
+      expect(sent.length).toBe(1);
+    });
+  });
 });
 
 describe("savePicks", () => {
+  it.each([
+    ["team 0", { teamId: 0, stickerId: 11818 }],
+    ["sticker 0", { teamId: 89, stickerId: 0 }],
+  ])("rejects a pick with %s and sends nothing: Steam ignores it without replying (live 2026-12-07)", async (_what, pick) => {
+    const { gc, sent } = offlineGc();
+    await expect(savePicks(gc, 27, [{ sectionId: 116, groupId: 290, index: 0, ...pick }], 2000)).rejects.toThrow("pick 290/0 has no team or sticker");
+    expect(sent).toEqual([]);
+  });
+
+  it("rejects an empty upload and sends nothing", async () => {
+    const { gc, sent } = offlineGc();
+    await expect(savePicks(gc, 27, [], 2000)).rejects.toThrow("no picks to save");
+    expect(sent).toEqual([]);
+  });
+
+  it("saves a semifinal pick although its teams are not yet known (live 2026-12-07)", async () => {
+    const { gc, feed, sent } = offlineGc();
+    const p = savePicks(gc, 27, [{ sectionId: 115, groupId: 288, index: 0, teamId: 145, stickerId: 11842 }], 2000);
+    const m = fromBinary(CMsgGCCStrike15_v2_PredictionsSchema, sent[0].body);
+    expect(m.groupMatchTeamPicks.map((x) => [x.sectionid, x.groupid, x.index, x.teamid])).toEqual([[115, 288, 0, 145]]);
+    feed(9161, predictions(27, [[288, 0, 145]]));
+    expect(await p).toEqual([{ groupId: 288, index: 0, teamId: 145 }]);
+  });
+
   it("uploads each slot named by the faux id of the team's first sticker and resolves with Steam's echo (live 2026-11-18)", async () => {
     const { gc, feed, sent } = offlineGc();
     const p = savePicks(gc, 27, [

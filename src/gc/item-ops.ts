@@ -153,6 +153,13 @@ function send(gc: GCClient, intent: MutationIntent): void {
         campaignId: intent.campaignId, redeemableBalance: intent.tokensBefore ?? 0, expectedCost: intent.tokens, volatileShop: intent.offerIds.map(BigInt),
       })), { proto: true, job: true });
       return;
+    case "craftSouvenir":
+      // As client.dll's ActionOperationFauxPurchase builds "craft_souvenir:<item>:[pid_<player>:]<umid>".
+      gc.sendRaw(REDEEM_MISSION_REWARD, toBinary(CMsgGCCstrike15_v2_ClientRedeemMissionRewardSchema, create(CMsgGCCstrike15_v2_ClientRedeemMissionRewardSchema, {
+        campaignId: intent.campaignId, redeemableBalance: intent.tokensBefore ?? 0, expectedCost: intent.tokens,
+        volatileShop: [BigInt(intent.itemId), ...(intent.playerId ? [BigInt(intent.playerId)] : [])], souvenirMatchid: BigInt(intent.matchId),
+      })), { proto: true, job: true });
+      return;
     case "claimRewards":
       gc.sendRaw(REDEEM_FREE_REWARD, toBinary(CMsgGCCstrike15_v2_ClientRedeemFreeRewardSchema, create(CMsgGCCstrike15_v2_ClientRedeemFreeRewardSchema, {
         generationTime: intent.generationTime ?? 0, redeemableBalance: intent.balanceBefore ?? 0, items: intent.itemIds.map(BigInt),
@@ -230,6 +237,10 @@ export function itemApplied(cache: Pick<SOCache, "get" | "rootItems" | "armorySt
       return intent.starsBefore != null && cache.armoryStars === intent.starsBefore - intent.stars;
     case "buyWithTokens":
       return intent.tokensBefore != null && cache.tokenBalance(intent.campaignId) === intent.tokensBefore - intent.tokens;
+    case "craftSouvenir":
+      // A new id: a Souvenir can be converted again.
+      return !!item && item.gcItemId !== intent.itemId && item.isSouvenir
+        && intent.tokensBefore != null && cache.tokenBalance(intent.campaignId) === intent.tokensBefore - intent.tokens;
     case "claimRewards": {
       // The balance drops; should Steam drop the store object instead, the picked rewards are owned now.
       const store = cache.personalStore;

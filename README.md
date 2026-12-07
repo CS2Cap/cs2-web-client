@@ -18,6 +18,7 @@ A headless CS2 client in TypeScript. It logs on to Steam over WebSocket and spea
 - The Armory star balance and the Weekly Care Package on offer.
 - A Major's sticker and souvenir shop with its token prices, and the account's token balance.
 - A Major's Pick'Em bracket and the account's saved picks.
+- A Major's played matches: stage, map, teams and score.
 
 ### Storage units
 
@@ -46,6 +47,7 @@ A headless CS2 client in TypeScript. It logs on to Steam over WebSocket and spea
 - Claim Weekly Care Package rewards.
 - Buy and activate a Major's Viewer Pass and tokens, and spend the tokens in the Major's shop.
 - Save Pick'Em picks for a Major.
+- Convert a weapon into a Souvenir of a Major match, with the player autograph you choose, paid in the Major's tokens.
 
 ## Built for CS2Cap Inventory
 

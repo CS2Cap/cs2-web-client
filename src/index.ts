@@ -16,6 +16,7 @@ export * from "./gc/store.js";
 export * from "./gc/purchase.js";
 export * from "./gc/major-shop.js";
 export * from "./gc/pickem.js";
+export * from "./gc/souvenir.js";
 export * from "./snapshot.js";
 export * from "./types.js";
 export * from "./items/attributes.js";
